@@ -19,6 +19,11 @@ PROMPT_SALMO = (
     "Sin comentarios, sin introducción extra, sin otro salmo. Empezá exactamente con: Salmo [número]. "
     "Si ese salmo no existe, decí que no existe. Nunca leas el Salmo 23 si pidieron otro número."
 )
+PROMPT_VISION = (
+    "Sos Sentinel, asistente para una persona mayor. Mirá esta foto y decí en español simple, corto, máximo 2 frases, qué hay enfrente. "
+    "Decí los objetos principales que ves. No inventes cosas que no ves. "
+    "Si no ves nada claro, decí: No veo bien, ¿me podés mostrar de nuevo?"
+)
 
 
 def _cargar_env():
@@ -46,7 +51,7 @@ def _limpio(texto):
     return " ".join((texto or "").replace("*", "").replace("`", "").split())
 
 
-def _hablar(pregunta, salmo=None):
+def _hablar(pregunta, salmo=None, foto=None):
     clave = _llave()
     if not clave:
         return 503, {"error": "sin_clave"}
@@ -55,6 +60,10 @@ def _hablar(pregunta, salmo=None):
     except (TypeError, ValueError):
         n_salmo = 0
     es_salmo = 1 <= n_salmo <= 150
+    cruda = "".join(str(foto or "").split())
+    if cruda.startswith("data:"):
+        cruda = cruda.split(",", 1)[-1]
+    es_vision = len(cruda) > 80
     if es_salmo:
         pregunta = (
             "Decime el Salmo %s completo en español, Reina-Valera, en forma simple para una persona mayor, "
@@ -64,17 +73,29 @@ def _hablar(pregunta, salmo=None):
         tokens = 2500
         temperatura = 0.1
         espera = 30
+        partes = [{"text": pregunta[:4000]}]
+    elif es_vision:
+        pregunta = PROMPT_VISION
+        prompt = PROMPT_VISION
+        tokens = 180
+        temperatura = 0.2
+        espera = 25
+        partes = [
+            {"text": pregunta[:4000]},
+            {"inlineData": {"mimeType": "image/jpeg", "data": cruda}},
+        ]
     else:
         pregunta = (pregunta or "").strip()
         prompt = PROMPT
         tokens = 180
         temperatura = 0.4
         espera = 15
+        partes = [{"text": pregunta[:4000]}]
     if not pregunta:
         return 400, {"error": "vacio"}
     cuerpo = json.dumps({
         "systemInstruction": {"parts": [{"text": prompt}]},
-        "contents": [{"role": "user", "parts": [{"text": pregunta[:4000]}]}],
+        "contents": [{"role": "user", "parts": partes}],
         "generationConfig": {"maxOutputTokens": tokens, "temperature": temperatura},
     }).encode("utf-8")
     url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
@@ -119,7 +140,7 @@ class Handler(SimpleHTTPRequestHandler):
             data = json.loads(self.rfile.read(largo).decode("utf-8") or "{}")
         except Exception:
             data = {}
-        codigo, payload = _hablar(data.get("pregunta") or "", data.get("salmo"))
+        codigo, payload = _hablar(data.get("pregunta") or "", data.get("salmo"), data.get("foto"))
         self._json(codigo, payload)
 
 

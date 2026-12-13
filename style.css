@@ -36,14 +36,19 @@ body {
 
 .sentinel-logo {
   font-family: "Black Ops One", "Orbitron", sans-serif;
-  font-size: clamp(36px, 12cqi, 72px);
+  font-size: clamp(32px, 14.2cqi, 72px);
   font-weight: 900;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.08em;
   text-align: center;
   margin: 22px auto 0 auto;
   line-height: 1;
   text-transform: uppercase;
-  color: #ffffff;
+  background: linear-gradient(180deg, #e8e8e8 0%, #9a9a9a 25%, #3a3f42 50%, #1a1d1f 55%, #5a6065 80%, #2b2f31 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 0.8px #6fb89a;
+  filter: drop-shadow(0 0 2px rgba(111, 184, 154, 0.5)) drop-shadow(0 0 6px rgba(111, 184, 154, 0.25));
   z-index: 5;
 }
 

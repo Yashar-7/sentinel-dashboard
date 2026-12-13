@@ -454,6 +454,38 @@ function esCerrarCamara(norm) {
   return f.includes("apagar la camara") || f.includes("cerrar la camara");
 }
 
+function esQueVes(norm) {
+  const f = fraseLimpia(norm);
+  return (
+    f.includes("que tengo enfrente")
+    || f.includes("que tenes enfrente")
+    || f.includes("que ves")
+    || f.includes("que hay adelante")
+    || f.includes("que hay enfrente")
+    || f.includes("que hay delante")
+    || f.includes("decime lo que ves")
+    || f.includes("que es esto")
+    || f.includes("que tengo aca")
+  );
+}
+
+function fotoDeCamara() {
+  if (!videoCamara || !camaraAbierta) return "";
+  const ancho = videoCamara.videoWidth || 0;
+  const alto = videoCamara.videoHeight || 0;
+  if (!ancho || !alto) return "";
+  const tope = 768;
+  const escala = Math.min(1, tope / Math.max(ancho, alto));
+  const lienzo = document.createElement("canvas");
+  lienzo.width = Math.max(1, Math.round(ancho * escala));
+  lienzo.height = Math.max(1, Math.round(alto * escala));
+  const dibujo = lienzo.getContext("2d");
+  if (!dibujo) return "";
+  dibujo.drawImage(videoCamara, 0, 0, lienzo.width, lienzo.height);
+  const data = lienzo.toDataURL("image/jpeg", 0.7);
+  return data.replace(/^data:image\/jpeg;base64,/, "");
+}
+
 function esQuienSos(norm) {
   return /quien sos|quien eres/.test(norm);
 }
@@ -464,20 +496,28 @@ function preguntaGemini(original) {
 }
 
 async function preguntarGemini(pregunta, extra) {
+  const esVision = !!(extra && extra.foto);
   try {
     const respuesta = await fetch("/api/hablar", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(Object.assign({ pregunta: pregunta || "", nombre: leerNombre() || "" }, extra || {})),
-      signal: AbortSignal.timeout(extra && extra.salmo ? 30000 : 15000),
+      signal: AbortSignal.timeout(extra && extra.salmo ? 30000 : esVision ? 25000 : 15000),
     });
     const data = await respuesta.json().catch(() => ({}));
     const texto = String((data && data.texto) || "").trim();
     if (!respuesta.ok || !texto) throw new Error("gemini");
     return texto;
   } catch (e) {
+    if (esVision) return "No veo bien, ¿me podés mostrar de nuevo?";
     return "Perdoname, no te escuché bien, ¿me repetís?";
   }
+}
+
+async function mirarEnfrente() {
+  const foto = fotoDeCamara();
+  if (!foto) return "No veo bien, ¿me podés mostrar de nuevo?";
+  return preguntarGemini("", { foto: foto });
 }
 
 async function leerSalmo(numero) {
@@ -548,6 +588,15 @@ async function atender(texto, desdeTexto) {
       await abrirCamara();
       if (!camaraAbierta) return;
       await decir("Listo, activé la cámara");
+      return;
+    }
+
+    if (esQueVes(norm) || esQueVes(resto)) {
+      if (!camaraAbierta) {
+        await decir("Primero decime activar la cámara y después te digo lo que veo");
+        return;
+      }
+      await decir(await mirarEnfrente());
       return;
     }
 

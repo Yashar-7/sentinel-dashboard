@@ -9,6 +9,11 @@ const PROMPT_SALMO =
   "Sin comentarios, sin introducción extra, sin otro salmo. Empezá exactamente con: Salmo [número]. " +
   "Si ese salmo no existe, decí que no existe. Nunca leas el Salmo 23 si pidieron otro número.";
 
+const PROMPT_VISION =
+  "Sos Sentinel, asistente para una persona mayor. Mirá esta foto y decí en español simple, corto, máximo 2 frases, qué hay enfrente. " +
+  "Decí los objetos principales que ves. No inventes cosas que no ves. " +
+  "Si no ves nada claro, decí: No veo bien, ¿me podés mostrar de nuevo?";
+
 function llave() {
   const gemini = String(process.env.GEMINI_API_KEY || "").trim();
   const google = String(process.env.GOOGLE_API_KEY || "").trim();
@@ -43,12 +48,22 @@ module.exports = async function handler(req, res) {
   }
   const salmo = parseInt((req.body && req.body.salmo) || 0, 10);
   const esSalmo = salmo >= 1 && salmo <= 150;
+  const foto = String((req.body && req.body.foto) || "")
+    .replace(/^data:image\/\w+;base64,/, "")
+    .replace(/\s+/g, "");
+  const esVision = foto.length > 80;
   const pregunta = esSalmo
     ? ("Decime el Salmo " + salmo + " completo en español, Reina-Valera, en forma simple para una persona mayor, sin agregar comentarios. Si no existe, decilo.")
-    : String((req.body && req.body.pregunta) || "").trim();
+    : esVision
+      ? PROMPT_VISION
+      : String((req.body && req.body.pregunta) || "").trim();
   if (!pregunta) {
     res.status(400).json({ error: "vacio" });
     return;
+  }
+  const partesUsuario = [{ text: pregunta.slice(0, 4000) }];
+  if (esVision) {
+    partesUsuario.push({ inlineData: { mimeType: "image/jpeg", data: foto } });
   }
   const url =
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
@@ -60,11 +75,11 @@ module.exports = async function handler(req, res) {
         "x-goog-api-key": clave,
       },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: esSalmo ? PROMPT_SALMO : PROMPT }] },
-        contents: [{ role: "user", parts: [{ text: pregunta.slice(0, 4000) }] }],
+        systemInstruction: { parts: [{ text: esSalmo ? PROMPT_SALMO : esVision ? PROMPT_VISION : PROMPT }] },
+        contents: [{ role: "user", parts: partesUsuario }],
         generationConfig: {
           maxOutputTokens: esSalmo ? 2500 : 180,
-          temperature: esSalmo ? 0.1 : 0.4,
+          temperature: esSalmo ? 0.1 : esVision ? 0.2 : 0.4,
         },
       }),
     });
@@ -79,4 +94,8 @@ module.exports = async function handler(req, res) {
   } catch (e) {
     res.status(502).json({ error: "red" });
   }
+};
+
+module.exports.config = {
+  api: { bodyParser: { sizeLimit: "4mb" } },
 };
