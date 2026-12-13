@@ -2,6 +2,8 @@
  * Sentinel en el celular. Sin PC. Voz, oído y cámara del navegador.
  */
 const CLAVE_NOMBRE = "sentinel_user_name";
+const AVISO_PERMISO_CAMARA =
+  "Tocá el candadito arriba y poné permitir cámara, y después decime de nuevo activar la cámara";
 const NUMEROS_PALABRA = {
   un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9,
   diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15,
@@ -24,7 +26,7 @@ const cajaTeclado = document.getElementById("cajaTeclado");
 const oidoVivo = document.getElementById("oidoVivo");
 const capaCamara = document.getElementById("capaCamara");
 const videoCamara = document.getElementById("videoCamara");
-const textoCamara = document.getElementById("textoCamara");
+const avisoPermiso = document.getElementById("avisoPermiso");
 
 const GLIFOS = "01アイウエオカキクケコサシスセソタチツテトナニヌネノ";
 const PALABRAS_WAKE = ["sentinela", "sentinel", "sentiel", "sentine", "centinela", "centinel", "centiel"];
@@ -329,10 +331,23 @@ function pedirPermisos() {
   });
 }
 
+function pintarAvisoPermiso(texto) {
+  if (!avisoPermiso) return;
+  if (!texto) {
+    avisoPermiso.hidden = true;
+    avisoPermiso.textContent = "";
+    return;
+  }
+  avisoPermiso.hidden = false;
+  avisoPermiso.textContent = texto;
+}
+
+function fraseLimpia(norm) {
+  return sinAcento(norm).replace(/[.,!?¡¿;:]/g, " ").replace(/\s+/g, " ").trim();
+}
+
 async function abrirCamara() {
-  const nombre = leerNombre();
-  textoCamara.textContent = nombre ? "Te estoy acompañando, " + nombre : "Te estoy acompañando";
-  capaCamara.hidden = false;
+  pintarAvisoPermiso("");
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
@@ -345,10 +360,12 @@ async function abrirCamara() {
     videoCamara.srcObject = stream;
     await videoCamara.play();
     camaraAbierta = true;
+    capaCamara.hidden = false;
   } catch (e) {
     camaraAbierta = false;
     capaCamara.hidden = true;
-    await decir("No pude abrir la cámara");
+    pintarAvisoPermiso(AVISO_PERMISO_CAMARA);
+    await decir(AVISO_PERMISO_CAMARA);
   }
 }
 
@@ -429,12 +446,12 @@ function extraerNumeroSalmo(norm) {
 }
 
 function esAbrirCamara(norm) {
-  if (/acompan/.test(norm)) return true;
-  return norm.includes("camara") && /abr/.test(norm);
+  return fraseLimpia(norm).includes("activar la camara");
 }
 
 function esCerrarCamara(norm) {
-  return norm.includes("camara") && /apag|cerr/.test(norm);
+  const f = fraseLimpia(norm);
+  return f.includes("apagar la camara") || f.includes("cerrar la camara");
 }
 
 function esQuienSos(norm) {
@@ -478,6 +495,7 @@ async function despertar() {
 
 async function dormir() {
   cerrarCamara();
+  pintarAvisoPermiso("");
   ponerOjo("dormido");
   const nombre = leerNombre();
   await decir(nombre ? "Me quedo acá cuidándote, " + nombre : "Me quedo acá cuidándote.");
@@ -517,6 +535,22 @@ async function atender(texto, desdeTexto) {
       return;
     }
 
+    if (esCerrarCamara(norm) || esCerrarCamara(resto)) {
+      cerrarCamara();
+      pintarAvisoPermiso("");
+      ponerOjo("despierto");
+      await decir("Listo, apagué la cámara");
+      return;
+    }
+
+    if (esAbrirCamara(norm) || esAbrirCamara(resto)) {
+      if (estado === "dormido") ponerOjo("despierto");
+      await abrirCamara();
+      if (!camaraAbierta) return;
+      await decir("Listo, activé la cámara");
+      return;
+    }
+
     if (esperandoNombre) {
       const nombre = extraerNombre(dicho);
       if (!nombre) {
@@ -534,22 +568,6 @@ async function atender(texto, desdeTexto) {
 
     if (desperto && (!resto || /^(hola|hey|oye)$/.test(resto))) {
       await despertar();
-      return;
-    }
-
-    if (esCerrarCamara(norm) || esCerrarCamara(resto)) {
-      cerrarCamara();
-      ponerOjo("despierto");
-      await decir("Listo, apagué la cámara");
-      return;
-    }
-
-    if (esAbrirCamara(norm) || esAbrirCamara(resto)) {
-      if (estado === "dormido") ponerOjo("despierto");
-      await abrirCamara();
-      if (!camaraAbierta) return;
-      const nombre = leerNombre();
-      await decir(nombre ? "Te estoy acompañando, " + nombre : "Te estoy acompañando.");
       return;
     }
 
