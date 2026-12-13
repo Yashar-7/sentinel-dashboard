@@ -362,6 +362,28 @@ function esCerrarCamara(norm) {
   return (/\b(apaga|apagar|cierra|cerrar|cerra)\b/.test(norm) && norm.includes("camara"));
 }
 
+function preguntaGemini(original) {
+  const palabras = String(original || "").split(/\s+/);
+  return palabras.filter((p) => !pareceTokenWake(sinAcento(p))).join(" ").replace(/^(hola|hey|oye)[,.\s]+/i, "").trim();
+}
+
+async function preguntarGemini(pregunta) {
+  try {
+    const respuesta = await fetch("/api/hablar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pregunta: pregunta || "", nombre: leerNombre() || "" }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const data = await respuesta.json().catch(() => ({}));
+    const texto = String((data && data.texto) || "").trim();
+    if (!respuesta.ok || !texto) throw new Error("gemini");
+    return texto;
+  } catch (e) {
+    return "Perdoname, no te escuché bien, ¿me repetís?";
+  }
+}
+
 async function despertar() {
   const nombre = leerNombre();
   ponerOjo("despierto");
@@ -444,9 +466,13 @@ async function atender(texto) {
       return;
     }
 
-    if (desperto) {
-      await despertar();
+    const pregunta = preguntaGemini(dicho);
+    if (!pregunta) {
+      if (desperto) await despertar();
+      return;
     }
+    if (estado === "dormido") ponerOjo("despierto");
+    await decir(await preguntarGemini(pregunta));
   } finally {
     ocupado = false;
     if (!hablando) empezarEscucha();

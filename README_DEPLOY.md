@@ -23,7 +23,7 @@ En el celular: Chrome → link → **ACTIVAR SENTINEL** → Permitir micrófono 
 3. Elegí el repositorio `sentinel-pantalla` y tocá **Import**.
 4. En **Framework Preset** dejá **Other**.
 5. **Root Directory** dejalo en `.` porque el repo ya es la carpeta `dashboard`.
-6. No pongas variables de entorno. No hace falta.
+6. En **Environment Variables** agregá `GEMINI_API_KEY` con el mismo valor que en el `.env` de la PC. No la escribas en el código ni en GitHub.
 7. Tocá **Deploy**.
 
 ## 3. El link

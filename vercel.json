@@ -2,6 +2,12 @@
   "framework": null,
   "buildCommand": "",
   "outputDirectory": ".",
+  "functions": {
+    "api/hablar.js": {
+      "memory": 128,
+      "maxDuration": 15
+    }
+  },
   "headers": [
     {
       "source": "/manifest.json",
