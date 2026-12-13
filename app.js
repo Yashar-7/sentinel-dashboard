@@ -346,22 +346,24 @@ function fraseLimpia(norm) {
   return sinAcento(norm).replace(/[.,!?¡¿;:]/g, " ").replace(/\s+/g, " ").trim();
 }
 
-async function abrirCamara() {
+async function activarCamara() {
   pintarAvisoPermiso("");
+  if (estado === "dormido") ponerOjo("despierto");
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: { facingMode: { exact: "environment" } },
-    }).catch(() => navigator.mediaDevices.getUserMedia({
-      audio: false,
       video: { facingMode: { ideal: "environment" } },
+      audio: false,
+    }).catch(() => navigator.mediaDevices.getUserMedia({
+      video: true,
+      audio: false,
     }));
     streamCamara = stream;
     videoCamara.srcObject = stream;
+    capaCamara.hidden = false;
     await videoCamara.play();
     camaraAbierta = true;
-    capaCamara.hidden = false;
-  } catch (e) {
+    await decir("Listo, activé la cámara");
+  } catch (error) {
     camaraAbierta = false;
     capaCamara.hidden = true;
     pintarAvisoPermiso(AVISO_PERMISO_CAMARA);
@@ -369,12 +371,27 @@ async function abrirCamara() {
   }
 }
 
-function cerrarCamara() {
+function detenerCamara() {
   if (streamCamara) streamCamara.getTracks().forEach((pista) => pista.stop());
   streamCamara = null;
-  videoCamara.srcObject = null;
+  if (videoCamara) videoCamara.srcObject = null;
   camaraAbierta = false;
   capaCamara.hidden = true;
+}
+
+async function apagarCamara() {
+  detenerCamara();
+  pintarAvisoPermiso("");
+  ponerOjo("despierto");
+  await decir("Listo, apagué la cámara");
+}
+
+async function verCamara() {
+  if (!camaraAbierta) {
+    await decir("Primero decime activar la cámara");
+    return;
+  }
+  await decir(await mirarEnfrente());
 }
 
 function pedidoWhatsapp(norm, original) {
@@ -445,13 +462,14 @@ function extraerNumeroSalmo(norm) {
   return 0;
 }
 
-function esAbrirCamara(norm) {
-  return fraseLimpia(norm).includes("activar la camara");
+function esActivarCamara(norm) {
+  const f = fraseLimpia(norm);
+  return f.includes("camara") && (f.includes("activar") || f.includes("activa"));
 }
 
-function esCerrarCamara(norm) {
+function esApagarCamara(norm) {
   const f = fraseLimpia(norm);
-  return f.includes("apagar la camara") || f.includes("cerrar la camara");
+  return f.includes("camara") && (f.includes("apaga") || f.includes("cerra"));
 }
 
 function esQueVes(norm) {
@@ -497,6 +515,9 @@ function preguntaGemini(original) {
 
 async function preguntarGemini(pregunta, extra) {
   const esVision = !!(extra && extra.foto);
+  if (!esVision && !(extra && extra.salmo) && fraseLimpia(pregunta).includes("camara")) {
+    return "";
+  }
   try {
     const respuesta = await fetch("/api/hablar", {
       method: "POST",
@@ -534,7 +555,7 @@ async function despertar() {
 }
 
 async function dormir() {
-  cerrarCamara();
+  detenerCamara();
   pintarAvisoPermiso("");
   ponerOjo("dormido");
   const nombre = leerNombre();
@@ -554,6 +575,19 @@ async function atender(texto, desdeTexto) {
     const resto = quitarWake(norm).replace(/^(hola|hey|oye)\s+/, "").trim();
     const desperto = contieneWake(norm);
 
+    if (esActivarCamara(norm) || esActivarCamara(resto)) {
+      await activarCamara();
+      return;
+    }
+    if (esApagarCamara(norm) || esApagarCamara(resto)) {
+      await apagarCamara();
+      return;
+    }
+    if (esQueVes(norm) || esQueVes(resto)) {
+      await verCamara();
+      return;
+    }
+
     if (esDormir(norm) || esDormir(resto)) {
       esperandoNombre = false;
       esperandoSalmo = false;
@@ -572,31 +606,6 @@ async function atender(texto, desdeTexto) {
       esperandoSalmo = false;
       if (estado === "dormido") ponerOjo("despierto");
       await decir(await leerSalmo(numero), true);
-      return;
-    }
-
-    if (esCerrarCamara(norm) || esCerrarCamara(resto)) {
-      cerrarCamara();
-      pintarAvisoPermiso("");
-      ponerOjo("despierto");
-      await decir("Listo, apagué la cámara");
-      return;
-    }
-
-    if (esAbrirCamara(norm) || esAbrirCamara(resto)) {
-      if (estado === "dormido") ponerOjo("despierto");
-      await abrirCamara();
-      if (!camaraAbierta) return;
-      await decir("Listo, activé la cámara");
-      return;
-    }
-
-    if (esQueVes(norm) || esQueVes(resto)) {
-      if (!camaraAbierta) {
-        await decir("Primero decime activar la cámara y después te digo lo que veo");
-        return;
-      }
-      await decir(await mirarEnfrente());
       return;
     }
 
@@ -635,13 +644,19 @@ async function atender(texto, desdeTexto) {
       return;
     }
 
+    if (fraseLimpia(norm).includes("camara") || fraseLimpia(resto).includes("camara")) {
+      await decir("Decime activar la cámara o apagar la cámara");
+      return;
+    }
+
     const pregunta = preguntaGemini(dicho);
     if (!pregunta) {
       if (desperto) await despertar();
       return;
     }
     if (estado === "dormido") ponerOjo("despierto");
-    await decir(await preguntarGemini(pregunta));
+    const respuesta = await preguntarGemini(pregunta);
+    if (respuesta) await decir(respuesta);
   } finally {
     ocupado = false;
     borrarOido();
@@ -707,7 +722,7 @@ if (cajaTexto) {
 }
 
 window.addEventListener("resize", medirLluvia);
-window.addEventListener("pagehide", cerrarCamara);
+window.addEventListener("pagehide", detenerCamara);
 medirLluvia();
 requestAnimationFrame(frame);
 if (window.speechSynthesis) window.speechSynthesis.getVoices();
