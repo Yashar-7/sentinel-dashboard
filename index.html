@@ -30,8 +30,15 @@
 
     <div class="abajo">
       <p class="saludo-grande" id="saludo">Hola, soy Sentinel</p>
+      <p class="estado-mic" id="estadoMic">Micrófono: APAGADO</p>
       <button type="button" id="btnActivar">ACTIVAR SENTINEL</button>
-      <p class="oido-vivo" id="oidoVivo" hidden></p>
+      <button type="button" id="btnProbarVoz">PROBAR VOZ</button>
+      <p class="oido-vivo" id="oidoVivo">Escuché: …</p>
+      <label class="aviso-teclado" for="cajaTexto">Si no te escucha, escribí acá</label>
+      <div class="teclado">
+        <input id="cajaTexto" type="text" enterkeyhint="send" autocomplete="off" placeholder="Escribí acá" />
+        <button type="button" id="btnEnviar">ENVIAR</button>
+      </div>
     </div>
 
     <div class="capa-camara" id="capaCamara" hidden>

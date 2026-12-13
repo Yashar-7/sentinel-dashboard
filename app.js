@@ -12,6 +12,10 @@ const canvas = document.getElementById("lluvia");
 const ctx = canvas.getContext("2d");
 const saludo = document.getElementById("saludo");
 const btnActivar = document.getElementById("btnActivar");
+const btnProbarVoz = document.getElementById("btnProbarVoz");
+const estadoMic = document.getElementById("estadoMic");
+const cajaTexto = document.getElementById("cajaTexto");
+const btnEnviar = document.getElementById("btnEnviar");
 const oidoVivo = document.getElementById("oidoVivo");
 const capaCamara = document.getElementById("capaCamara");
 const videoCamara = document.getElementById("videoCamara");
@@ -33,6 +37,8 @@ let oidoArrancado = false;
 let activado = false;
 let columnas = [];
 let proximoParpadeo = 0;
+let pruebaHasta = 0;
+let ultimoEscuchado = "";
 
 function sinAcento(texto) {
   return (texto || "")
@@ -100,6 +106,28 @@ function quitarWake(norm) {
 
 function pintarSaludo(texto) {
   if (saludo) saludo.textContent = texto;
+}
+
+function pintarMic(texto, ok) {
+  if (!estadoMic) return;
+  estadoMic.textContent = texto;
+  estadoMic.dataset.ok = ok ? "1" : "0";
+}
+
+function pintarOido(texto) {
+  if (!oidoVivo) return;
+  oidoVivo.hidden = false;
+  oidoVivo.textContent = texto ? "Escuché: " + texto : "Escuché: …";
+}
+
+function motivoMic(error) {
+  if (error === "not-allowed") return "sin permiso";
+  if (error === "no-speech") return "no-speech, no se oyó nada";
+  if (error === "network") return "sin internet";
+  if (error === "audio-capture") return "no hay micrófono";
+  if (error === "service-not-allowed") return "el servicio de voz está bloqueado";
+  if (error === "aborted") return "se cortó";
+  return error || "no arrancó";
 }
 
 function ponerOjo(modo) {
@@ -174,7 +202,6 @@ function vozEspanol() {
 function decir(texto, lento) {
   const dicho = String(texto || "").replace(/\s+/g, " ").trim();
   if (!dicho) return Promise.resolve();
-  pararEscucha();
   hablando = true;
   pintarSaludo(dicho);
   const synth = window.speechSynthesis;
@@ -187,15 +214,12 @@ function decir(texto, lento) {
     const u = new SpeechSynthesisUtterance(dicho);
     const voz = vozEspanol();
     if (voz) u.voice = voz;
-    u.lang = (voz && voz.lang) || "es-AR";
+    u.lang = (voz && voz.lang) || "es-ES";
     u.rate = lento ? 0.72 : 0.95;
     u.pitch = lento ? 0.9 : 1;
     const terminar = () => {
       hablando = false;
-      window.setTimeout(() => {
-        if (!ocupado) empezarEscucha();
-        resolve();
-      }, 400);
+      resolve();
     };
     u.onend = terminar;
     u.onerror = terminar;
@@ -228,58 +252,58 @@ function asegurarReconocimiento() {
   if (!Reconocimiento) return null;
   if (reconocimiento) return reconocimiento;
   const rec = new Reconocimiento();
-  rec.lang = "es-AR";
-  rec.interimResults = true;
+  rec.lang = "es-ES";
+  rec.interimResults = false;
   rec.continuous = true;
+  rec.onstart = () => {
+    oidoArrancado = true;
+    pintarMic("Micrófono: ACTIVADO", true);
+    phone.classList.add("escuchando-vivo");
+  };
   rec.onresult = (evento) => {
-    if (hablando || ocupado) return;
     const texto = transcripcion(evento);
-    if (oidoVivo) {
-      oidoVivo.hidden = false;
-      oidoVivo.textContent = texto;
-    }
-    const ultimo = evento.results[evento.results.length - 1];
-    if (!ultimo || !ultimo.isFinal) return;
+    if (!texto) return;
+    ultimoEscuchado = texto;
+    pintarOido(texto);
+    if (pruebaHasta && Date.now() < pruebaHasta) return;
+    if (hablando || ocupado) return;
     atender(texto);
   };
   rec.onend = () => {
-    if (!quiereEscuchar || hablando || ocupado) return;
-    window.setTimeout(() => {
-      if (!quiereEscuchar || hablando) return;
-      try {
-        rec.start();
-      } catch (e) {
-        /* Chrome a veces ya lo tiene abierto */
-      }
-    }, 280);
+    phone.classList.remove("escuchando-vivo");
+    if (!quiereEscuchar) return;
+    pintarMic("Micrófono: se cortó. Tocá TE ESTOY ESCUCHANDO", false);
   };
   rec.onerror = (evento) => {
     const error = evento && evento.error;
-    if (!error || error === "aborted" || error === "no-speech") return;
-    if (error === "not-allowed" && !activado) {
-      pintarSaludo("Necesito el micrófono. Tocá ACTIVAR SENTINEL otra vez.");
-      btnActivar.hidden = false;
-    }
+    pintarMic("Micrófono: ERROR - " + motivoMic(error), false);
   };
   reconocimiento = rec;
   return rec;
 }
 
 function empezarEscucha() {
-  if (hablando) return false;
   const rec = asegurarReconocimiento();
   if (!rec) {
-    pintarSaludo("Este navegador no puede escuchar. Abrilo con Chrome.");
+    pintarMic("Micrófono: ERROR - este Chrome no puede escuchar", false);
+    pintarSaludo("Micrófono: ERROR - este Chrome no puede escuchar");
     return false;
   }
   quiereEscuchar = true;
-  oidoArrancado = true;
   try {
     rec.start();
+    pintarMic("Micrófono: ACTIVADO", true);
+    return true;
   } catch (e) {
-    /* ya estaba escuchando */
+    const ya = String(e && e.message || "").toLowerCase().includes("already");
+    if (ya) {
+      pintarMic("Micrófono: ACTIVADO", true);
+      return true;
+    }
+    pintarMic("Micrófono: ERROR - " + (e.message || "no arrancó"), false);
+    pintarSaludo("Micrófono: ERROR - " + (e.message || "no arrancó"));
+    return false;
   }
-  return true;
 }
 
 async function pedirPermisos() {
@@ -398,11 +422,13 @@ async function dormir() {
   pintarSaludo("Hola, soy Sentinel");
 }
 
-async function atender(texto) {
+async function atender(texto, desdeTexto) {
   const dicho = (texto || "").trim();
-  if (!dicho || ocupado || hablando) return;
+  if (!dicho) return;
+  if (!desdeTexto && (ocupado || hablando)) return;
   ocupado = true;
-  pararEscucha();
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+  hablando = false;
   try {
     if (esperandoNombre) {
       const nombre = extraerNombre(dicho);
@@ -475,42 +501,71 @@ async function atender(texto) {
     await decir(await preguntarGemini(pregunta));
   } finally {
     ocupado = false;
-    if (!hablando) empezarEscucha();
+    if (quiereEscuchar) empezarEscucha();
   }
 }
 
-async function activar() {
-  ocupado = true;
-  try {
-    if (window.speechSynthesis) window.speechSynthesis.getVoices();
-    await pedirPermisos();
-    activado = true;
-    btnActivar.hidden = true;
-    oidoVivo.hidden = false;
-    const nombre = leerNombre();
-    if (!nombre) {
-      esperandoNombre = true;
-      ponerOjo("despierto");
-      await decir("Hola, ¿cómo te llamás?");
-      return;
-    }
-    ponerOjo("despierto");
-    await decir("Hola " + nombre + ", te escucho");
-  } catch (e) {
-    activado = false;
-    btnActivar.hidden = false;
-    pintarSaludo("Tocá ACTIVAR SENTINEL y poné Permitir micrófono y cámara.");
-    ocupado = false;
+function tocarActivar() {
+  btnActivar.textContent = "TE ESTOY ESCUCHANDO...";
+  ponerOjo("despierto");
+  phone.classList.add("escuchando-vivo");
+  if (window.speechSynthesis) window.speechSynthesis.getVoices();
+  const arranco = empezarEscucha();
+  if (arranco) pintarMic("Micrófono: ACTIVADO", true);
+  if (activado) return;
+  activado = true;
+  const nombre = leerNombre();
+  if (!nombre) {
+    esperandoNombre = true;
+    decir("Hola, ¿cómo te llamás?");
     return;
   }
-  ocupado = false;
+  decir("Hola " + nombre + ", te escucho");
+}
+
+function enviarTexto() {
+  const dicho = (cajaTexto && cajaTexto.value || "").trim();
+  if (!dicho) return;
+  cajaTexto.value = "";
+  pintarOido(dicho);
+  atender(dicho, true);
+}
+
+async function probarVoz() {
+  pruebaHasta = Date.now() + 5000;
+  ultimoEscuchado = "";
+  pintarOido("…");
+  btnActivar.textContent = "TE ESTOY ESCUCHANDO...";
+  ponerOjo("despierto");
   empezarEscucha();
+  await decir("¿Me escuchás?");
+  window.setTimeout(() => {
+    pruebaHasta = 0;
+    pintarOido(ultimoEscuchado || "(nada en 5 segundos)");
+  }, 5000);
 }
 
 btnActivar.addEventListener("click", () => {
-  if (ocupado) return;
-  activar();
+  tocarActivar();
 });
+
+if (btnProbarVoz) {
+  btnProbarVoz.addEventListener("click", () => {
+    probarVoz();
+  });
+}
+
+if (btnEnviar) {
+  btnEnviar.addEventListener("click", () => {
+    enviarTexto();
+  });
+}
+
+if (cajaTexto) {
+  cajaTexto.addEventListener("keydown", (evento) => {
+    if (evento.key === "Enter") enviarTexto();
+  });
+}
 
 btnPermisoCamara.addEventListener("click", () => {
   abrirCamara();
