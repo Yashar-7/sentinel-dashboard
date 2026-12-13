@@ -1,0 +1,14 @@
+{
+	"folders": [
+		{
+			"name": "sentinel-eye",
+			"path": ".."
+		},
+		{
+			"path": "../../model-es-small/model-es-small"
+		}
+	],
+	"settings": {
+		"liveServer.settings.multiRootWorkspaceName": "sentinel-eye"
+	}
+}
