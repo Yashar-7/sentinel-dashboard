@@ -11,11 +11,10 @@ const mirada = document.getElementById("mirada");
 const canvas = document.getElementById("lluvia");
 const ctx = canvas.getContext("2d");
 const saludo = document.getElementById("saludo");
-const btnActivar = document.getElementById("btnActivar");
-const btnProbarVoz = document.getElementById("btnProbarVoz");
-const estadoMic = document.getElementById("estadoMic");
 const cajaTexto = document.getElementById("cajaTexto");
 const btnEnviar = document.getElementById("btnEnviar");
+const linkTeclado = document.getElementById("linkTeclado");
+const cajaTeclado = document.getElementById("cajaTeclado");
 const oidoVivo = document.getElementById("oidoVivo");
 const capaCamara = document.getElementById("capaCamara");
 const videoCamara = document.getElementById("videoCamara");
@@ -37,8 +36,8 @@ let oidoArrancado = false;
 let activado = false;
 let columnas = [];
 let proximoParpadeo = 0;
-let pruebaHasta = 0;
-let ultimoEscuchado = "";
+let relojOido = 0;
+let relojMic = 0;
 
 function sinAcento(texto) {
   return (texto || "")
@@ -104,30 +103,19 @@ function quitarWake(norm) {
   return plano.split(" ").filter((token) => token && !pareceTokenWake(token)).join(" ");
 }
 
-function pintarSaludo(texto) {
+function pintarEscuchando(texto) {
   if (saludo) saludo.textContent = texto;
 }
 
-function pintarMic(texto, ok) {
-  if (!estadoMic) return;
-  estadoMic.textContent = texto;
-  estadoMic.dataset.ok = ok ? "1" : "0";
+function borrarOido() {
+  if (oidoVivo) oidoVivo.textContent = "";
 }
 
 function pintarOido(texto) {
   if (!oidoVivo) return;
-  oidoVivo.hidden = false;
-  oidoVivo.textContent = texto ? "Escuché: " + texto : "Escuché: …";
-}
-
-function motivoMic(error) {
-  if (error === "not-allowed") return "sin permiso";
-  if (error === "no-speech") return "no-speech, no se oyó nada";
-  if (error === "network") return "sin internet";
-  if (error === "audio-capture") return "no hay micrófono";
-  if (error === "service-not-allowed") return "el servicio de voz está bloqueado";
-  if (error === "aborted") return "se cortó";
-  return error || "no arrancó";
+  oidoVivo.textContent = texto ? "Escuché: " + texto : "";
+  window.clearTimeout(relojOido);
+  relojOido = window.setTimeout(borrarOido, 3000);
 }
 
 function ponerOjo(modo) {
@@ -199,14 +187,32 @@ function vozEspanol() {
     || null;
 }
 
+function callarMic() {
+  window.clearTimeout(relojMic);
+  if (!reconocimiento) return;
+  try {
+    reconocimiento.stop();
+  } catch (e) {
+    /* ya estaba parado */
+  }
+}
+
+function programarMic() {
+  window.clearTimeout(relojMic);
+  relojMic = window.setTimeout(() => {
+    if (quiereEscuchar && !hablando) empezarEscucha();
+  }, 500);
+}
+
 function decir(texto, lento) {
   const dicho = String(texto || "").replace(/\s+/g, " ").trim();
   if (!dicho) return Promise.resolve();
+  callarMic();
   hablando = true;
-  pintarSaludo(dicho);
   const synth = window.speechSynthesis;
   if (!synth) {
     hablando = false;
+    programarMic();
     return Promise.resolve();
   }
   synth.cancel();
@@ -219,6 +225,7 @@ function decir(texto, lento) {
     u.pitch = lento ? 0.9 : 1;
     const terminar = () => {
       hablando = false;
+      programarMic();
       resolve();
     };
     u.onend = terminar;
@@ -227,24 +234,19 @@ function decir(texto, lento) {
   });
 }
 
-function pararEscucha() {
-  quiereEscuchar = false;
-  if (!reconocimiento) return;
-  try {
-    reconocimiento.stop();
-  } catch (e) {
-    /* ya estaba parado */
-  }
-}
-
-function transcripcion(evento) {
-  const dichos = [];
+function ultimaFrase(evento) {
   const resultados = evento && evento.results ? evento.results : [];
-  for (let i = 0; i < resultados.length; i += 1) {
-    const primero = resultados[i][0];
-    if (primero && primero.transcript) dichos.push(primero.transcript.trim());
+  let ultimo = "";
+  for (let i = resultados.length - 1; i >= 0; i -= 1) {
+    const item = resultados[i];
+    if (!item || !item.isFinal) continue;
+    const primero = item[0];
+    if (primero && primero.transcript) {
+      ultimo = primero.transcript.trim();
+      break;
+    }
   }
-  return dichos.join(" ").replace(/\s+/g, " ").trim();
+  return ultimo.replace(/\s+/g, " ").trim();
 }
 
 function asegurarReconocimiento() {
@@ -255,28 +257,26 @@ function asegurarReconocimiento() {
   rec.lang = "es-ES";
   rec.interimResults = false;
   rec.continuous = true;
+  rec.maxAlternatives = 1;
   rec.onstart = () => {
     oidoArrancado = true;
-    pintarMic("Micrófono: ACTIVADO", true);
     phone.classList.add("escuchando-vivo");
+    pintarEscuchando("Te estoy escuchando...");
   };
   rec.onresult = (evento) => {
-    const texto = transcripcion(evento);
-    if (!texto) return;
-    ultimoEscuchado = texto;
-    pintarOido(texto);
-    if (pruebaHasta && Date.now() < pruebaHasta) return;
     if (hablando || ocupado) return;
+    const texto = ultimaFrase(evento);
+    if (!texto) return;
+    pintarOido(texto);
     atender(texto);
   };
   rec.onend = () => {
     phone.classList.remove("escuchando-vivo");
-    if (!quiereEscuchar) return;
-    pintarMic("Micrófono: se cortó. Tocá TE ESTOY ESCUCHANDO", false);
+    if (!quiereEscuchar || hablando) return;
+    programarMic();
   };
-  rec.onerror = (evento) => {
-    const error = evento && evento.error;
-    pintarMic("Micrófono: ERROR - " + motivoMic(error), false);
+  rec.onerror = () => {
+    /* no ensuciar la pantalla; el ojo se toca de nuevo si hace falta */
   };
   reconocimiento = rec;
   return rec;
@@ -285,37 +285,24 @@ function asegurarReconocimiento() {
 function empezarEscucha() {
   const rec = asegurarReconocimiento();
   if (!rec) {
-    pintarMic("Micrófono: ERROR - este Chrome no puede escuchar", false);
-    pintarSaludo("Micrófono: ERROR - este Chrome no puede escuchar");
+    pintarEscuchando("Este Chrome no puede escuchar. Tocá el enlace de abajo para escribir.");
     return false;
   }
   quiereEscuchar = true;
   try {
     rec.start();
-    pintarMic("Micrófono: ACTIVADO", true);
+    phone.classList.add("escuchando-vivo");
+    pintarEscuchando("Te estoy escuchando...");
     return true;
   } catch (e) {
     const ya = String(e && e.message || "").toLowerCase().includes("already");
     if (ya) {
-      pintarMic("Micrófono: ACTIVADO", true);
+      phone.classList.add("escuchando-vivo");
+      pintarEscuchando("Te estoy escuchando...");
       return true;
     }
-    pintarMic("Micrófono: ERROR - " + (e.message || "no arrancó"), false);
-    pintarSaludo("Micrófono: ERROR - " + (e.message || "no arrancó"));
+    pintarEscuchando("Tocá el ojo otra vez para escucharte");
     return false;
-  }
-}
-
-async function pedirPermisos() {
-  const audio = await navigator.mediaDevices.getUserMedia({ audio: true });
-  audio.getTracks().forEach((pista) => pista.stop());
-  try {
-    const video = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: "environment" } },
-    });
-    video.getTracks().forEach((pista) => pista.stop());
-  } catch (e) {
-    /* la cámara se pide de nuevo cuando la abran */
   }
 }
 
@@ -370,20 +357,24 @@ function pedidoWhatsapp(norm, original) {
 }
 
 function esDormir(norm) {
-  return norm.includes("anda a dormir") || norm.includes("andate a dormir") || /\bdormite\b/.test(norm);
+  return /dorm|descans|desconect/.test(norm);
 }
 
 function esSalmo(norm) {
-  return norm.includes("salmo") || norm.includes("biblia");
+  return /salmo|biblia/.test(norm);
 }
 
 function esAbrirCamara(norm) {
-  if (norm.includes("acompaname") || norm.includes("acompan")) return true;
-  return (/\b(abri|abrir|abre|prende|prender)\b/.test(norm) && norm.includes("camara"));
+  if (/acompan/.test(norm)) return true;
+  return norm.includes("camara") && /abr/.test(norm);
 }
 
 function esCerrarCamara(norm) {
-  return (/\b(apaga|apagar|cierra|cerrar|cerra)\b/.test(norm) && norm.includes("camara"));
+  return norm.includes("camara") && /apag|cerr/.test(norm);
+}
+
+function esQuienSos(norm) {
+  return /quien sos|quien eres/.test(norm);
 }
 
 function preguntaGemini(original) {
@@ -419,7 +410,7 @@ async function dormir() {
   ponerOjo("dormido");
   const nombre = leerNombre();
   await decir(nombre ? "Me quedo acá cuidándote, " + nombre : "Me quedo acá cuidándote.");
-  pintarSaludo("Hola, soy Sentinel");
+  pintarEscuchando("Te estoy escuchando...");
 }
 
 async function atender(texto, desdeTexto) {
@@ -430,6 +421,16 @@ async function atender(texto, desdeTexto) {
   if (window.speechSynthesis) window.speechSynthesis.cancel();
   hablando = false;
   try {
+    const norm = sinAcento(dicho);
+    const resto = quitarWake(norm).replace(/^(hola|hey|oye)\s+/, "").trim();
+    const desperto = contieneWake(norm);
+
+    if (esDormir(norm) || esDormir(resto)) {
+      esperandoNombre = false;
+      await dormir();
+      return;
+    }
+
     if (esperandoNombre) {
       const nombre = extraerNombre(dicho);
       if (!nombre) {
@@ -443,28 +444,17 @@ async function atender(texto, desdeTexto) {
       return;
     }
 
-    const norm = sinAcento(dicho);
-    const resto = quitarWake(norm).replace(/^(hola|hey|oye)\s+/, "").trim();
-    const desperto = contieneWake(norm);
-
-    if (estado === "dormido" && !desperto) return;
+    if (estado === "dormido" && !desperto && !desdeTexto) return;
 
     if (desperto && (!resto || /^(hola|hey|oye)$/.test(resto))) {
       await despertar();
       return;
     }
 
-    if (esDormir(norm) || esDormir(resto)) {
-      await dormir();
-      return;
-    }
-
     if (esCerrarCamara(norm) || esCerrarCamara(resto)) {
       cerrarCamara();
-      const nombre = leerNombre();
       ponerOjo("despierto");
-      pintarSaludo(nombre ? "Hola " + nombre + ", te escucho" : "Hola, soy Sentinel");
-      await decir("Listo, apagué la cámara.");
+      await decir("Listo, apagué la cámara");
       return;
     }
 
@@ -480,6 +470,12 @@ async function atender(texto, desdeTexto) {
     if (esSalmo(norm) || esSalmo(resto)) {
       if (estado === "dormido") ponerOjo("despierto");
       await decir(SALMO_23, true);
+      return;
+    }
+
+    if (esQuienSos(norm) || esQuienSos(resto)) {
+      if (estado === "dormido") ponerOjo("despierto");
+      await decir("Soy Sentinel, estoy acá para cuidarte");
       return;
     }
 
@@ -501,17 +497,17 @@ async function atender(texto, desdeTexto) {
     await decir(await preguntarGemini(pregunta));
   } finally {
     ocupado = false;
-    if (quiereEscuchar) empezarEscucha();
+    borrarOido();
+    if (quiereEscuchar && !hablando) programarMic();
   }
 }
 
-function tocarActivar() {
-  btnActivar.textContent = "TE ESTOY ESCUCHANDO...";
+function tocarOjo() {
   ponerOjo("despierto");
   phone.classList.add("escuchando-vivo");
   if (window.speechSynthesis) window.speechSynthesis.getVoices();
   const arranco = empezarEscucha();
-  if (arranco) pintarMic("Micrófono: ACTIVADO", true);
+  if (arranco) pintarEscuchando("Te estoy escuchando...");
   if (activado) return;
   activado = true;
   const nombre = leerNombre();
@@ -531,27 +527,22 @@ function enviarTexto() {
   atender(dicho, true);
 }
 
-async function probarVoz() {
-  pruebaHasta = Date.now() + 5000;
-  ultimoEscuchado = "";
-  pintarOido("…");
-  btnActivar.textContent = "TE ESTOY ESCUCHANDO...";
-  ponerOjo("despierto");
-  empezarEscucha();
-  await decir("¿Me escuchás?");
-  window.setTimeout(() => {
-    pruebaHasta = 0;
-    pintarOido(ultimoEscuchado || "(nada en 5 segundos)");
-  }, 5000);
-}
-
-btnActivar.addEventListener("click", () => {
-  tocarActivar();
+mirada.addEventListener("click", () => {
+  tocarOjo();
 });
 
-if (btnProbarVoz) {
-  btnProbarVoz.addEventListener("click", () => {
-    probarVoz();
+mirada.addEventListener("keydown", (evento) => {
+  if (evento.key === "Enter" || evento.key === " ") {
+    evento.preventDefault();
+    tocarOjo();
+  }
+});
+
+if (linkTeclado) {
+  linkTeclado.addEventListener("click", () => {
+    if (!cajaTeclado) return;
+    cajaTeclado.hidden = !cajaTeclado.hidden;
+    if (!cajaTeclado.hidden && cajaTexto) cajaTexto.focus();
   });
 }
 

@@ -16,11 +16,9 @@
 </head>
 <body>
   <div class="phone" id="phone" data-estado="dormido">
-    <h1 class="sentinel-logo">SENTINEL</h1>
-
-    <div class="mirada" id="mirada">
+    <div class="mirada" id="mirada" role="button" tabindex="0" aria-label="Tocar el ojo para escuchar">
       <div class="recorte" id="recorte">
-        <img class="ojo" id="ojo" src="ojo-oficial.jpg" alt="Ojo de Sentinel" />
+        <img class="ojo" id="ojo" src="ojo-oficial.jpg" alt="" />
         <img class="pupila" id="pupila" src="ojo-oficial.jpg" alt="" aria-hidden="true" />
       </div>
       <canvas id="lluvia" aria-hidden="true"></canvas>
@@ -29,21 +27,18 @@
     </div>
 
     <div class="abajo">
-      <p class="saludo-grande" id="saludo">Hola, soy Sentinel</p>
-      <p class="estado-mic" id="estadoMic">Micrófono: APAGADO</p>
-      <button type="button" id="btnActivar">ACTIVAR SENTINEL</button>
-      <button type="button" id="btnProbarVoz">PROBAR VOZ</button>
-      <p class="oido-vivo" id="oidoVivo">Escuché: …</p>
-      <label class="aviso-teclado" for="cajaTexto">Si no te escucha, escribí acá</label>
-      <div class="teclado">
+      <p class="escuchando-chico" id="saludo">Tocá el ojo para empezar</p>
+      <p class="oido-vivo" id="oidoVivo"></p>
+      <button type="button" class="link-teclado" id="linkTeclado">¿No te escucha? Tocá acá para escribir</button>
+      <div class="teclado" id="cajaTeclado" hidden>
         <input id="cajaTexto" type="text" enterkeyhint="send" autocomplete="off" placeholder="Escribí acá" />
-        <button type="button" id="btnEnviar">ENVIAR</button>
+        <button type="button" id="btnEnviar">OK</button>
       </div>
     </div>
 
     <div class="capa-camara" id="capaCamara" hidden>
       <video id="videoCamara" class="video-camara" autoplay muted playsinline></video>
-      <p class="saludo-grande saludo-camara" id="textoCamara">Te estoy acompañando</p>
+      <p class="saludo-camara" id="textoCamara">Te estoy acompañando</p>
       <button type="button" id="btnPermisoCamara" hidden>Tocá acá y poné Permitir cámara</button>
     </div>
   </div>
