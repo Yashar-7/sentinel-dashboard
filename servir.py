@@ -14,6 +14,11 @@ PROMPT = (
     "No inventes acciones. Si no sabés algo, decí: Perdoname, no te escuché bien, ¿me repetís? "
     "No digas 'Listo, apagué la cámara' si no apagaste nada."
 )
+PROMPT_SALMO = (
+    "Decí el salmo pedido completo en español, Reina-Valera, en forma simple para una persona mayor. "
+    "Sin comentarios, sin introducción extra, sin otro salmo. Empezá exactamente con: Salmo [número]. "
+    "Si ese salmo no existe, decí que no existe. Nunca leas el Salmo 23 si pidieron otro número."
+)
 
 
 def _cargar_env():
@@ -41,24 +46,43 @@ def _limpio(texto):
     return " ".join((texto or "").replace("*", "").replace("`", "").split())
 
 
-def _hablar(pregunta):
+def _hablar(pregunta, salmo=None):
     clave = _llave()
     if not clave:
         return 503, {"error": "sin_clave"}
-    pregunta = (pregunta or "").strip()
+    try:
+        n_salmo = int(salmo or 0)
+    except (TypeError, ValueError):
+        n_salmo = 0
+    es_salmo = 1 <= n_salmo <= 150
+    if es_salmo:
+        pregunta = (
+            "Decime el Salmo %s completo en español, Reina-Valera, en forma simple para una persona mayor, "
+            "sin agregar comentarios. Si no existe, decilo." % n_salmo
+        )
+        prompt = PROMPT_SALMO
+        tokens = 2500
+        temperatura = 0.1
+        espera = 30
+    else:
+        pregunta = (pregunta or "").strip()
+        prompt = PROMPT
+        tokens = 180
+        temperatura = 0.4
+        espera = 15
     if not pregunta:
         return 400, {"error": "vacio"}
     cuerpo = json.dumps({
-        "systemInstruction": {"parts": [{"text": PROMPT}]},
+        "systemInstruction": {"parts": [{"text": prompt}]},
         "contents": [{"role": "user", "parts": [{"text": pregunta[:4000]}]}],
-        "generationConfig": {"maxOutputTokens": 180, "temperature": 0.4},
+        "generationConfig": {"maxOutputTokens": tokens, "temperature": temperatura},
     }).encode("utf-8")
     url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
     pedido = urllib.request.Request(url, data=cuerpo, method="POST")
     pedido.add_header("Content-Type", "application/json")
     pedido.add_header("x-goog-api-key", clave)
     try:
-        with urllib.request.urlopen(pedido, timeout=15) as respuesta:
+        with urllib.request.urlopen(pedido, timeout=espera) as respuesta:
             data = json.loads(respuesta.read().decode("utf-8"))
     except urllib.error.HTTPError:
         return 502, {"error": "gemini"}
@@ -95,7 +119,7 @@ class Handler(SimpleHTTPRequestHandler):
             data = json.loads(self.rfile.read(largo).decode("utf-8") or "{}")
         except Exception:
             data = {}
-        codigo, payload = _hablar(data.get("pregunta") or "")
+        codigo, payload = _hablar(data.get("pregunta") or "", data.get("salmo"))
         self._json(codigo, payload)
 
 

@@ -2,9 +2,15 @@
  * Sentinel en el celular. Sin PC. Voz, oído y cámara del navegador.
  */
 const CLAVE_NOMBRE = "sentinel_user_name";
-const SALMO_23 =
-  "El Señor es mi pastor, nada me falta. En verdes prados me hace descansar. " +
-  "Junto a quietas aguas me pastorea. Aunque camine por valle de sombra, no temeré, porque vos estás conmigo.";
+const NUMEROS_PALABRA = {
+  un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9,
+  diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15,
+  dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19,
+  veinte: 20, veintiun: 21, veintiuno: 21, veintidos: 22, veintitres: 23, veinticuatro: 24,
+  veinticinco: 25, veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29,
+  treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90,
+  cien: 100, ciento: 100,
+};
 
 const phone = document.getElementById("phone");
 const mirada = document.getElementById("mirada");
@@ -33,6 +39,7 @@ let reconocimiento = null;
 let quiereEscuchar = false;
 let oidoArrancado = false;
 let activado = false;
+let esperandoSalmo = false;
 let columnas = [];
 let proximoParpadeo = 0;
 let relojOido = 0;
@@ -379,6 +386,48 @@ function esSalmo(norm) {
   return /salmo|biblia/.test(norm);
 }
 
+function palabrasANumero(frase) {
+  const tokens = sinAcento(frase)
+    .replace(/[^a-z\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(" ")
+    .filter((t) => t && t !== "y" && t !== "el" && t !== "la" && t !== "del" && t !== "numero" && t !== "por" && t !== "favor");
+  if (!tokens.length) return 0;
+  let valor = 0;
+  let uso = false;
+  tokens.forEach((token) => {
+    if (NUMEROS_PALABRA[token] == null) return;
+    valor += NUMEROS_PALABRA[token];
+    uso = true;
+  });
+  return uso ? valor : 0;
+}
+
+function extraerNumeroSalmo(norm) {
+  const plano = sinAcento(norm || "");
+  const conDigito = plano.match(/salmo[s]?\s+(\d{1,3})\b/) || plano.match(/\b(\d{1,3})\s+salmo[s]?\b/);
+  if (conDigito) {
+    const n = parseInt(conDigito[1], 10);
+    if (n >= 1 && n <= 150) return n;
+  }
+  const despues = plano.match(/salmo[s]?\s+([a-z\s]+)/);
+  if (despues) {
+    const n = palabrasANumero(despues[1]);
+    if (n >= 1 && n <= 150) return n;
+  }
+  if (esperandoSalmo) {
+    const solo = plano.match(/\b(\d{1,3})\b/);
+    if (solo) {
+      const n = parseInt(solo[1], 10);
+      if (n >= 1 && n <= 150) return n;
+    }
+    const n = palabrasANumero(plano);
+    if (n >= 1 && n <= 150) return n;
+  }
+  return 0;
+}
+
 function esAbrirCamara(norm) {
   if (/acompan/.test(norm)) return true;
   return norm.includes("camara") && /abr/.test(norm);
@@ -397,13 +446,13 @@ function preguntaGemini(original) {
   return palabras.filter((p) => !pareceTokenWake(sinAcento(p))).join(" ").replace(/^(hola|hey|oye)[,.\s]+/i, "").trim();
 }
 
-async function preguntarGemini(pregunta) {
+async function preguntarGemini(pregunta, extra) {
   try {
     const respuesta = await fetch("/api/hablar", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pregunta: pregunta || "", nombre: leerNombre() || "" }),
-      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify(Object.assign({ pregunta: pregunta || "", nombre: leerNombre() || "" }, extra || {})),
+      signal: AbortSignal.timeout(extra && extra.salmo ? 30000 : 15000),
     });
     const data = await respuesta.json().catch(() => ({}));
     const texto = String((data && data.texto) || "").trim();
@@ -412,6 +461,13 @@ async function preguntarGemini(pregunta) {
   } catch (e) {
     return "Perdoname, no te escuché bien, ¿me repetís?";
   }
+}
+
+async function leerSalmo(numero) {
+  return preguntarGemini(
+    "Decime el Salmo " + numero + " completo en español, Reina-Valera, en forma simple para una persona mayor, sin agregar comentarios. Si no existe, decilo.",
+    { salmo: numero }
+  );
 }
 
 async function despertar() {
@@ -442,7 +498,22 @@ async function atender(texto, desdeTexto) {
 
     if (esDormir(norm) || esDormir(resto)) {
       esperandoNombre = false;
+      esperandoSalmo = false;
       await dormir();
+      return;
+    }
+
+    if (esSalmo(norm) || esSalmo(resto) || esperandoSalmo) {
+      const numero = extraerNumeroSalmo(norm) || extraerNumeroSalmo(resto);
+      if (!numero) {
+        esperandoSalmo = true;
+        if (estado === "dormido") ponerOjo("despierto");
+        await decir("¿Qué salmo querés que te lea?");
+        return;
+      }
+      esperandoSalmo = false;
+      if (estado === "dormido") ponerOjo("despierto");
+      await decir(await leerSalmo(numero), true);
       return;
     }
 
@@ -479,12 +550,6 @@ async function atender(texto, desdeTexto) {
       if (!camaraAbierta) return;
       const nombre = leerNombre();
       await decir(nombre ? "Te estoy acompañando, " + nombre : "Te estoy acompañando.");
-      return;
-    }
-
-    if (esSalmo(norm) || esSalmo(resto)) {
-      if (estado === "dormido") ponerOjo("despierto");
-      await decir(SALMO_23, true);
       return;
     }
 

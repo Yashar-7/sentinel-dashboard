@@ -4,6 +4,11 @@ const PROMPT =
   "No inventes acciones. Si no sabés algo, decí: Perdoname, no te escuché bien, ¿me repetís? " +
   "No digas 'Listo, apagué la cámara' si no apagaste nada.";
 
+const PROMPT_SALMO =
+  "Decí el salmo pedido completo en español, Reina-Valera, en forma simple para una persona mayor. " +
+  "Sin comentarios, sin introducción extra, sin otro salmo. Empezá exactamente con: Salmo [número]. " +
+  "Si ese salmo no existe, decí que no existe. Nunca leas el Salmo 23 si pidieron otro número.";
+
 function llave() {
   const gemini = String(process.env.GEMINI_API_KEY || "").trim();
   const google = String(process.env.GOOGLE_API_KEY || "").trim();
@@ -36,7 +41,11 @@ module.exports = async function handler(req, res) {
     res.status(503).json({ error: "sin_clave" });
     return;
   }
-  const pregunta = String((req.body && req.body.pregunta) || "").trim();
+  const salmo = parseInt((req.body && req.body.salmo) || 0, 10);
+  const esSalmo = salmo >= 1 && salmo <= 150;
+  const pregunta = esSalmo
+    ? ("Decime el Salmo " + salmo + " completo en español, Reina-Valera, en forma simple para una persona mayor, sin agregar comentarios. Si no existe, decilo.")
+    : String((req.body && req.body.pregunta) || "").trim();
   if (!pregunta) {
     res.status(400).json({ error: "vacio" });
     return;
@@ -51,9 +60,12 @@ module.exports = async function handler(req, res) {
         "x-goog-api-key": clave,
       },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: PROMPT }] },
+        systemInstruction: { parts: [{ text: esSalmo ? PROMPT_SALMO : PROMPT }] },
         contents: [{ role: "user", parts: [{ text: pregunta.slice(0, 4000) }] }],
-        generationConfig: { maxOutputTokens: 180, temperature: 0.4 },
+        generationConfig: {
+          maxOutputTokens: esSalmo ? 2500 : 180,
+          temperature: esSalmo ? 0.1 : 0.4,
+        },
       }),
     });
     const data = await respuesta.json();
