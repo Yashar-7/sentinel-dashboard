@@ -19,7 +19,6 @@ const oidoVivo = document.getElementById("oidoVivo");
 const capaCamara = document.getElementById("capaCamara");
 const videoCamara = document.getElementById("videoCamara");
 const textoCamara = document.getElementById("textoCamara");
-const btnPermisoCamara = document.getElementById("btnPermisoCamara");
 
 const GLIFOS = "01アイウエオカキクケコサシスセソタチツテトナニヌネノ";
 const PALABRAS_WAKE = ["sentinela", "sentinel", "sentiel", "sentine", "centinela", "centinel", "centiel"];
@@ -306,10 +305,26 @@ function empezarEscucha() {
   }
 }
 
+function pedirPermisos() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+  navigator.mediaDevices.getUserMedia({
+    audio: true,
+    video: { facingMode: { ideal: "environment" } },
+  }).then((stream) => {
+    stream.getTracks().forEach((pista) => pista.stop());
+  }).catch(() => {
+    navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: "environment" } },
+    }).then((stream) => {
+      stream.getTracks().forEach((pista) => pista.stop());
+    }).catch(() => {});
+  });
+}
+
 async function abrirCamara() {
   const nombre = leerNombre();
   textoCamara.textContent = nombre ? "Te estoy acompañando, " + nombre : "Te estoy acompañando";
-  btnPermisoCamara.hidden = true;
   capaCamara.hidden = false;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -325,7 +340,8 @@ async function abrirCamara() {
     camaraAbierta = true;
   } catch (e) {
     camaraAbierta = false;
-    btnPermisoCamara.hidden = false;
+    capaCamara.hidden = true;
+    await decir("No pude abrir la cámara");
   }
 }
 
@@ -335,7 +351,6 @@ function cerrarCamara() {
   videoCamara.srcObject = null;
   camaraAbierta = false;
   capaCamara.hidden = true;
-  btnPermisoCamara.hidden = true;
 }
 
 function pedidoWhatsapp(norm, original) {
@@ -510,6 +525,7 @@ function tocarOjo() {
   if (arranco) pintarEscuchando("Te estoy escuchando...");
   if (activado) return;
   activado = true;
+  pedirPermisos();
   const nombre = leerNombre();
   if (!nombre) {
     esperandoNombre = true;
@@ -557,10 +573,6 @@ if (cajaTexto) {
     if (evento.key === "Enter") enviarTexto();
   });
 }
-
-btnPermisoCamara.addEventListener("click", () => {
-  abrirCamara();
-});
 
 window.addEventListener("resize", medirLluvia);
 window.addEventListener("pagehide", cerrarCamara);

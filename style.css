@@ -1,3 +1,5 @@
+@import url("https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Orbitron:wght@900&display=swap");
+
 :root {
   --verde: #8dffb0;
   --linea: #3dff7a;
@@ -29,6 +31,20 @@ body {
   align-items: center;
   position: relative;
   overflow: hidden;
+  container-type: inline-size;
+}
+
+.sentinel-logo {
+  font-family: "Black Ops One", "Orbitron", sans-serif;
+  font-size: clamp(36px, 12cqi, 72px);
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-align: center;
+  margin: 22px auto 0 auto;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #ffffff;
+  z-index: 5;
 }
 
 .mirada {
@@ -263,21 +279,6 @@ body {
   font-size: clamp(22px, 6vw, 32px);
   font-weight: 800;
   background: #000;
-}
-
-#btnPermisoCamara {
-  min-height: 72px;
-  margin: auto 1rem 1.6rem;
-  border-radius: 18px;
-  border: 2px solid #d6ffe6;
-  background: #0c3d1c;
-  color: #f3fff7;
-  font-size: clamp(20px, 5vw, 28px);
-  font-weight: 900;
-}
-
-#btnPermisoCamara[hidden] {
-  display: none;
 }
 
 @media (max-width: 559px) {
