@@ -1,5 +1,5 @@
 /* La pantalla se abre aunque falle la red un segundo. Las fotos y la voz no se guardan. */
-const CACHE = "sentinel-shell-22";
+const CACHE = "sentinel-shell-23";
 const SHELL = [
   "./index.html",
   "./app.js",

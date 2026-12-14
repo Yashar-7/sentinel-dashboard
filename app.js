@@ -508,6 +508,24 @@ function esQuienSos(norm) {
   return /quien sos|quien eres/.test(norm);
 }
 
+function esQuienEsRomar(norm) {
+  const f = fraseLimpia(norm);
+  return f.includes("quien es romar") || f.includes("quien fue romar");
+}
+
+function esQuienCreo(norm) {
+  const f = fraseLimpia(norm);
+  return (
+    f.includes("quien te creo")
+    || f.includes("quien te hizo")
+    || f.includes("quien te programo")
+    || f.includes("quien te invento")
+    || f.includes("quien es tu creador")
+    || f.includes("quien te desarrollo")
+    || f.includes("de donde saliste")
+  );
+}
+
 function preguntaGemini(original) {
   const palabras = String(original || "").split(/\s+/);
   return palabras.filter((p) => !pareceTokenWake(sinAcento(p))).join(" ").replace(/^(hola|hey|oye)[,.\s]+/i, "").trim();
@@ -606,6 +624,18 @@ async function atender(texto, desdeTexto) {
       esperandoSalmo = false;
       if (estado === "dormido") ponerOjo("despierto");
       await decir(await leerSalmo(numero), true);
+      return;
+    }
+
+    if (esQuienEsRomar(norm) || esQuienEsRomar(resto)) {
+      if (estado === "dormido") ponerOjo("despierto");
+      await decir("Romar es mi creador, él me hizo para acompañarte y ayudarte en lo que necesites");
+      return;
+    }
+
+    if (esQuienCreo(norm) || esQuienCreo(resto)) {
+      if (estado === "dormido") ponerOjo("despierto");
+      await decir("Me creó Romar, él me hizo para acompañarte y ayudarte en lo que necesites");
       return;
     }
 
